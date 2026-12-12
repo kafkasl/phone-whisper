@@ -531,11 +531,11 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { toast("Read failed: ${e.message}") }
                 return@thread
             }
-            val cb: (GeminiLiveClient.RestResult) -> Unit = { res ->
-                if (res.text.isNullOrBlank()) {
+            val cb: (RestResult) -> Unit = { res ->
+                val raw = res.text?.trim().orEmpty()
+                if (raw.isEmpty()) {
                     runOnUiThread { toast("Retry failed: ${res.error ?: "empty"}") }
                 } else {
-                    val raw = res.text.trim()
                     val cleanupKey = AppPrefs.effectiveCleanupApiKey(prefs())
                     if (preset.postProcess && cleanupKey.isNotBlank()) {
                         PostProcessor.process(

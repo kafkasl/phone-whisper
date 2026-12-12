@@ -13,12 +13,6 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-interface LiveStreamSession {
-    fun sendPcm(pcm: ByteArray, length: Int = pcm.size)
-    fun finish()
-    fun cancel()
-}
-
 object GeminiLiveClient {
     private const val WS_ENDPOINT =
         "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
@@ -43,15 +37,6 @@ object GeminiLiveClient {
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "gemini-live-timer").apply { isDaemon = true }
     }
-
-    interface StreamListener {
-        fun onReady() {}
-        fun onTranscriptUpdate(committed: String, interim: String)
-        fun onFinalized(fullText: String)
-        fun onError(message: String, partialCommitted: String)
-    }
-
-    data class RestResult(val text: String?, val error: String?)
 
     sealed class ServerEvent {
         data object SetupComplete : ServerEvent()

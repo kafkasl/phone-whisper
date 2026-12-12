@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 object ElevenLabsLiveClient {
+    const val DEFAULT_STREAM_MODEL = "scribe_v3_live"
+    const val DEFAULT_RETRY_MODEL = "scribe_v2"
     private const val WS_BASE = "https://api.elevenlabs.io/v1/speech-to-text/realtime"
     private const val REST_ENDPOINT = "https://api.elevenlabs.io/v1/speech-to-text"
     private const val SUBSCRIPTION_ENDPOINT = "https://api.elevenlabs.io/v1/user/subscription"
@@ -60,7 +62,7 @@ object ElevenLabsLiveClient {
 
     fun buildWsUrl(model: String, languageCode: String?): String {
         val builder = WS_BASE.toHttpUrl().newBuilder()
-            .addQueryParameter("model_id", model.trim().ifEmpty { AppPrefs.DEFAULT_ELEVENLABS_STREAM_MODEL })
+            .addQueryParameter("model_id", model.trim().ifEmpty { DEFAULT_STREAM_MODEL })
             .addQueryParameter("audio_format", "pcm_16000")
             .addQueryParameter("commit_strategy", "manual")
             .addQueryParameter("no_verbatim", "true")
@@ -157,13 +159,13 @@ object ElevenLabsLiveClient {
         return call
     }
 
-    fun parseRestResponse(json: String): GeminiLiveClient.RestResult = try {
+    fun parseRestResponse(json: String): RestResult = try {
         val obj = JSONObject(json)
         when {
             obj.has("text") -> {
                 val t = obj.optString("text", "").trim()
-                if (t.isNotEmpty()) GeminiLiveClient.RestResult(t, null)
-                else GeminiLiveClient.RestResult(null, "Empty transcription response")
+                if (t.isNotEmpty()) RestResult(t, null)
+                else RestResult(null, "Empty transcription response")
             }
             obj.has("detail") -> {
                 val d = obj.opt("detail")
@@ -171,16 +173,16 @@ object ElevenLabsLiveClient {
                     is JSONObject -> d.optString("message", d.toString())
                     else -> d?.toString() ?: "API error"
                 }
-                GeminiLiveClient.RestResult(null, msg)
+                RestResult(null, msg)
             }
-            else -> GeminiLiveClient.RestResult(null, "Unknown response format")
+            else -> RestResult(null, "Unknown response format")
         }
     } catch (e: Exception) {
-        GeminiLiveClient.RestResult(null, e.message ?: "Parse error")
+        RestResult(null, e.message ?: "Parse error")
     }
 
     class LiveSession internal constructor(
-        private val listener: GeminiLiveClient.StreamListener
+        private val listener: StreamListener
     ) : LiveStreamSession {
         private var ws: WebSocket? = null
         private val pendingChunks = ArrayDeque<String>()
@@ -350,7 +352,7 @@ object ElevenLabsLiveClient {
         apiKey: String,
         model: String,
         languageCode: String?,
-        listener: GeminiLiveClient.StreamListener
+        listener: StreamListener
     ): LiveStreamSession {
         val session = LiveSession(listener)
         val request = Request.Builder()
@@ -385,11 +387,11 @@ object ElevenLabsLiveClient {
         apiKey: String,
         model: String,
         languageCode: String,
-        callback: (GeminiLiveClient.RestResult) -> Unit
+        callback: (RestResult) -> Unit
     ): Call {
         val bodyBuilder = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart("model_id", model.trim().ifEmpty { AppPrefs.DEFAULT_ELEVENLABS_RETRY_MODEL })
+            .addFormDataPart("model_id", model.trim().ifEmpty { DEFAULT_RETRY_MODEL })
             .addFormDataPart("file", "audio.wav", wavBytes.toRequestBody("audio/wav".toMediaType()))
         normalizeRestLanguage(languageCode)?.let {
             bodyBuilder.addFormDataPart("language_code", it)
@@ -405,14 +407,14 @@ object ElevenLabsLiveClient {
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (call.isCanceled()) return
-                callback(GeminiLiveClient.RestResult(null, e.message ?: "Network error"))
+                callback(RestResult(null, e.message ?: "Network error"))
             }
 
             override fun onResponse(call: Call, response: Response) {
                 if (call.isCanceled()) return
                 val raw = response.body?.string() ?: ""
                 if (!response.isSuccessful && raw.isBlank()) {
-                    callback(GeminiLiveClient.RestResult(null, "HTTP ${response.code}"))
+                    callback(RestResult(null, "HTTP ${response.code}"))
                     return
                 }
                 callback(parseRestResponse(raw))

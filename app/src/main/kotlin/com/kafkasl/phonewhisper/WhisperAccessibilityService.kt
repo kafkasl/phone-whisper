@@ -979,7 +979,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                 committed = "",
                 interim = ""
             )
-            val streamListener = object : GeminiLiveClient.StreamListener {
+            val streamListener = object : StreamListener {
                 override fun onTranscriptUpdate(committed: String, interim: String) {
                     if (gen != sessionGen.get()) return
                     latestCommittedText = committed
@@ -1227,12 +1227,13 @@ class WhisperAccessibilityService : AccessibilityService() {
                 return@thread
             }
             if (gen != sessionGen.get()) return@thread
-            val cb: (GeminiLiveClient.RestResult) -> Unit = { res ->
+            val cb: (RestResult) -> Unit = { res ->
                 handler.post {
                     if (gen != sessionGen.get()) return@post
                     activeRestCall = null
-                    if (!res.text.isNullOrBlank()) {
-                        onStage1Complete(gen, res.text.trim(), preset, wavPath)
+                    val raw = res.text?.trim().orEmpty()
+                    if (raw.isNotEmpty()) {
+                        onStage1Complete(gen, raw, preset, wavPath)
                     } else if (ElevenLabsLiveClient.isQuotaError(res.error)) {
                         handleOutOfCreditsFallback(gen, wavPath, preset, partialSoFar, res.error ?: "Out of credits")
                     } else {

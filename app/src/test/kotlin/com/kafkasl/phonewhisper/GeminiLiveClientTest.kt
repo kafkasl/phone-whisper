@@ -39,7 +39,7 @@ class GeminiLiveClientTest {
 
     @Test fun `parseRestResponse extracts candidate text and API error`() {
         val ok = """{"candidates":[{"content":{"parts":[{"text":"Hola Kamil"}]}}]}"""
-        assertEquals(GeminiLiveClient.RestResult("Hola Kamil", null), GeminiLiveClient.parseRestResponse(ok))
+        assertEquals(RestResult("Hola Kamil", null), GeminiLiveClient.parseRestResponse(ok))
 
         val err = """{"error":{"code":400,"message":"Invalid key"}}"""
         val r = GeminiLiveClient.parseRestResponse(err)

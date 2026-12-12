@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "phone-whisper"
 include(":app")
+include(":voice")
