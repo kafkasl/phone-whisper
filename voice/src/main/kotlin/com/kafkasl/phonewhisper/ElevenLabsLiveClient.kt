@@ -89,7 +89,7 @@ object ElevenLabsLiveClient {
         }
     }
 
-    fun buildAudioChunkJson(pcm: ByteArray, length: Int = pcm.size, commit: Boolean = false): String {
+    fun buildAudioChunkJson(pcm: ByteArray, length: Int = pcm.size, commit: Boolean = false, previousText: String? = null): String {
         val encoded = if (length <= 0) {
             ""
         } else {
@@ -101,6 +101,8 @@ object ElevenLabsLiveClient {
             put("audio_base_64", encoded)
             put("sample_rate", 16000)
             put("commit", commit)
+            val ctx = previousText?.trim().orEmpty().takeLast(50)
+            if (ctx.isNotEmpty()) put("previous_text", ctx)
         }.toString()
     }
 
@@ -182,13 +184,15 @@ object ElevenLabsLiveClient {
     }
 
     class LiveSession internal constructor(
-        private val listener: StreamListener
+        private val listener: StreamListener,
+        private val previousText: String? = null
     ) : LiveStreamSession {
         private var ws: WebSocket? = null
         private val pendingChunks = ArrayDeque<String>()
         private val committedSegments = mutableListOf<String>()
         private var interimText = ""
         private var sessionReady = false
+        private var firstChunkSent = false
         private var finishRequested = false
         private var commitSent = false
         private val terminated = AtomicBoolean(false)
@@ -201,7 +205,8 @@ object ElevenLabsLiveClient {
         @Synchronized
         override fun sendPcm(pcm: ByteArray, length: Int) {
             if (terminated.get() || finishRequested || length <= 0) return
-            val frame = buildAudioChunkJson(pcm, length, commit = false)
+            val ctx = if (!firstChunkSent) { firstChunkSent = true; previousText } else null
+            val frame = buildAudioChunkJson(pcm, length, commit = false, previousText = ctx)
             if (sessionReady) {
                 ws?.send(frame)
             } else {
@@ -352,9 +357,10 @@ object ElevenLabsLiveClient {
         apiKey: String,
         model: String,
         languageCode: String?,
-        listener: StreamListener
+        listener: StreamListener,
+        previousText: String? = null
     ): LiveStreamSession {
-        val session = LiveSession(listener)
+        val session = LiveSession(listener, previousText)
         val request = Request.Builder()
             .url(buildWsUrl(model, languageCode))
             .header("xi-api-key", apiKey)
